@@ -1,4 +1,5 @@
 import base64
+import os
 import traceback
 import uuid
 import streamlit as st
@@ -115,7 +116,8 @@ CUSTOM_CSS = f"""
         background: linear-gradient(180deg, rgba(9, 15, 29, 0.95) 0%, rgba(6, 10, 19, 0.98) 100%) !important;
         border-right: 1px solid rgba(251, 146, 60, 0.20) !important;
     }}
-    section[data-testid="stSidebar"] .stTextArea textarea {{
+    section[data-testid="stSidebar"] .stTextArea textarea,
+    section[data-testid="stSidebar"] .stTextInput input {{
         background-color: rgba(15, 23, 42, 0.88) !important;
         border: 1px solid rgba(148, 163, 184, 0.24) !important;
         border-radius: 12px !important;
@@ -288,6 +290,19 @@ def reset_session() -> None:
     st.session_state.last_tb = ""
 
 
+def resolve_gemini_api_key(user_key: str) -> str:
+    cleaned_user = (user_key or "").strip()
+    if cleaned_user:
+        return cleaned_user
+    try:
+        secret_key = str(st.secrets.get("GOOGLE_API_KEY", "") or "").strip()
+        if secret_key:
+            return secret_key
+    except Exception:
+        pass
+    return (os.getenv("GOOGLE_API_KEY") or "").strip()
+
+
 # --- Sidebar Controls ---
 with st.sidebar:
     st.markdown("## ⚡ Control Deck")
@@ -316,6 +331,22 @@ with st.sidebar:
     )
 
     max_papers = st.slider("ArXiv Papers Limit", min_value=1, max_value=6, value=3)
+
+    st.divider()
+    st.markdown("## 🔑 Gemini API Key")
+    user_api_key = st.text_input(
+        "Gemini API Key",
+        type="password",
+        placeholder="Paste your Gemini API key",
+        help="Used only for your current browser session and never stored.",
+        label_visibility="collapsed",
+    )
+    active_api_key = resolve_gemini_api_key(user_api_key)
+    if active_api_key:
+        os.environ["GOOGLE_API_KEY"] = active_api_key
+        st.caption("API key active for this session." if user_api_key.strip() else "Using environment/secret API key.")
+    else:
+        st.caption("Enter your Gemini API key above to run LLM nodes.")
 
     st.divider()
     b1, b2 = st.columns(2)
@@ -437,29 +468,35 @@ with st.sidebar:
     st.caption("Tip: Press `Ctrl + Enter` to run agent")
 
 if run_clicked:
-    st.session_state.thread_id = str(uuid.uuid4())[:8]
-    st.session_state.last_error = None
-    st.session_state.last_tb = ""
-    st.session_state.started = True
-    run_config = {"configurable": {"thread_id": st.session_state.thread_id}}
+    if not active_api_key:
+        st.session_state.last_error = "ValueError: Please enter your Gemini API Key in the sidebar before running the agent."
+        st.session_state.last_tb = ""
+        st.session_state.started = True
+    else:
+        os.environ["GOOGLE_API_KEY"] = active_api_key
+        st.session_state.thread_id = str(uuid.uuid4())[:8]
+        st.session_state.last_error = None
+        st.session_state.last_tb = ""
+        st.session_state.started = True
+        run_config = {"configurable": {"thread_id": st.session_state.thread_id}}
 
-    with st.spinner("Running LangGraph pipeline..."):
-        try:
-            for _ in research_graph.stream(
-                {
-                    "topic": topic.strip(),
-                    "papers": [],
-                    "research_gaps": "",
-                    "experiment_plan": "",
-                    "human_feedback": None,
-                    "revision_count": 0,
-                },
-                run_config,
-            ):
-                pass
-        except Exception as exc:
-            st.session_state.last_error = f"{type(exc).__name__}: {exc}"
-            st.session_state.last_tb = traceback.format_exc()
+        with st.spinner("Running LangGraph pipeline..."):
+            try:
+                for _ in research_graph.stream(
+                    {
+                        "topic": topic.strip(),
+                        "papers": [],
+                        "research_gaps": "",
+                        "experiment_plan": "",
+                        "human_feedback": None,
+                        "revision_count": 0,
+                    },
+                    run_config,
+                ):
+                    pass
+            except Exception as exc:
+                st.session_state.last_error = f"{type(exc).__name__}: {exc}"
+                st.session_state.last_tb = traceback.format_exc()
 
 config = {"configurable": {"thread_id": st.session_state.thread_id}}
 snapshot = research_graph.get_state(config) if st.session_state.started else None
@@ -610,7 +647,7 @@ if not st.session_state.started:
                 Ready to start your literature-to-experiment run
             </div>
             <div style="color: #e2e8f0; font-size: 0.92rem;">
-                Pick a preset or enter a topic in the left sidebar, then click <b>🚀 Run Agent</b> (or press <code>Ctrl + Enter</code>).
+                Enter your Gemini API key and pick a preset or topic in the left sidebar, then click <b>🚀 Run Agent</b> (or press <code>Ctrl + Enter</code>).
             </div>
         </div>
         """,
