@@ -2,6 +2,10 @@
 
 An interactive **multi-agent AI application** built with **LangGraph**, **Google Gemini**, and **Streamlit** that automates the early stages of academic research. Given a research topic, the system retrieves relevant papers from ArXiv, analyzes existing literature to uncover research gaps, designs a structured experiment plan, and pauses for **human-in-the-loop review** so you can iteratively refine the plan before exporting the final output.
 
+🚀 **Live Demo:** [Open Multi-Agent Research & Experiment Planner](https://multi-agent-research-planner-dp2pj2gg3yevhbhnebge7m.streamlit.app/)
+
+> **API Key Info:** Enter your own Gemini API key in the left sidebar when running the live app. Your key is used only for your active session and is not stored.
+
 ---
 
 ## Key Features
